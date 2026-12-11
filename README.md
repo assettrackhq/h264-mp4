@@ -29,6 +29,8 @@ if (found.convertible) {
   frame rate when the stream carries timing of its own.
 - **Puts B-frames back in display order.** The picture order count is read out of each slice header
   and written as composition offsets, so motion is not played out of step.
+- **Starts at the first IDR picture.** Pictures before it cannot be decoded and are dropped; a
+  stream with no IDR picture is refused.
 - **Writes a plain MP4:** `ftyp`, `moov` with an `avcC` built from the parameter sets, and `mdat`
   holding the same NAL units with length prefixes.
 
@@ -37,6 +39,12 @@ if (found.convertible) {
 - H.265 is identified but not wrapped.
 - Vendor containers (`.dav`, `.ifv`) are identified, not decoded. FFmpeg reads IFV.
 - Audio is dropped: these files rarely carry it, and a claim is argued on the picture.
+- A stream that changes size or redefines a parameter set partway through is refused, with a
+  message to split the file at the change. Parameter sets with new ids are kept in the `avcC`.
+- An output over 4 GiB is refused: the sample tables use 32-bit offsets.
+- A frame rate that is not finite and positive, or that the 90 kHz clock cannot hold, is refused as
+  an override. Timing in the stream that fails the same test is ignored and 25 fps is assumed,
+  which `fpsAssumed` reports.
 - Field-coded (interlaced) pictures are wrapped in decode order, which the result reports.
 
 ## Tests

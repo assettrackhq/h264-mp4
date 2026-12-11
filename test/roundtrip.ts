@@ -2,7 +2,7 @@
  * Every decoded frame of the written MP4 has to match FFmpeg's own decode of the raw stream,
  * in the same order: that is what proves nothing was re-encoded and nothing was reordered.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,6 +30,16 @@ const frames = (path: string) =>
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => line.split(",").pop()!.trim());
 
+/** What FFmpeg and ffprobe print, at error level, while reading the file all the way through. */
+const complaints = (path: string) =>
+  [
+    spawnSync("ffprobe", ["-v", "error", path], { encoding: "utf8" }),
+    spawnSync("ffmpeg", ["-v", "error", "-i", path, "-f", "null", "-"], { encoding: "utf8" }),
+  ]
+    .map((run) => run.stderr.trim())
+    .filter(Boolean)
+    .join(" ");
+
 let failed = 0;
 for (const spec of cases) {
   const raw = join(dir, `${spec.name}.264`);
@@ -44,7 +54,10 @@ for (const spec of cases) {
   writeFileSync(out, mp4);
 
   const same = JSON.stringify(frames(raw)) === JSON.stringify(frames(out));
-  if (found.kind !== "h264-annexb" || !same) failed += 1;
-  console.log(`${same && found.kind === "h264-annexb" ? "ok  " : "FAIL"} ${spec.name} ${parsed.width}x${parsed.height} ${parsed.fps ?? "?"}fps ${parsed.frames} frames${parsed.reordered ? ", reordered" : ""}`);
+  const clean = complaints(out);
+  const ok = found.kind === "h264-annexb" && same && clean === "";
+  if (!ok) failed += 1;
+  if (clean) console.log(clean);
+  console.log(`${ok ? "ok  " : "FAIL"} ${spec.name} ${parsed.width}x${parsed.height} ${parsed.fps ?? "?"}fps ${parsed.frames} frames${parsed.reordered ? ", reordered" : ""}`);
 }
 process.exit(failed === 0 ? 0 : 1);
