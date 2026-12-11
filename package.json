@@ -1,6 +1,6 @@
 {
   "name": "@assettrackhq/h264-mp4",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read a raw H.264 (Annex B) stream from a vehicle recorder and wrap it in an MP4, without re-encoding and without a server.",
   "license": "Apache-2.0",
   "type": "module",
@@ -9,5 +9,5 @@
   "files": ["src", "LICENSE", "README.md"],
   "repository": { "type": "git", "url": "git+https://github.com/assettrackhq/h264-mp4.git" },
   "keywords": ["h264", "annex-b", "mp4", "mdvr", "dashcam", "jt1078"],
-  "scripts": { "test": "node --experimental-strip-types test/roundtrip.ts" }
+  "scripts": { "test": "node --experimental-strip-types test/roundtrip.ts && node --experimental-strip-types test/hardening.ts && node --experimental-strip-types test/memory.ts" }
 }

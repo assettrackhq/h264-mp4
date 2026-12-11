@@ -41,29 +41,44 @@ export function findStartCode(bytes: Uint8Array, from = 0, limit = bytes.length)
   return -1;
 }
 
+/** The profile_idc values H.264 defines, which is what the byte after an SPS header has to be. */
+const H264_PROFILES = new Set([44, 66, 77, 83, 86, 88, 100, 110, 118, 122, 128, 134, 135, 138, 139, 144, 244]);
+
 /**
- * Annex B carries no header, so the codec is read off the NAL types that follow the start
- * codes: H.264 numbers the sequence parameter set 7, H.265 puts it at 33 in a two-byte header.
+ * Annex B carries no header, so the codec is read off the parameter sets that open the stream:
+ * H.264 numbers the sequence parameter set 7 and the picture parameter set 8, with the SPS's
+ * profile_idc right behind its header; H.265 puts the video parameter set at 32 and the SPS at 33
+ * in a two-byte header. A slice type alone says nothing, so a stream needs both of its codec's
+ * sets, and one that has both codecs' sets is not decided.
  */
 function annexbCodec(bytes: Uint8Array, start: number): Kind | null {
-  let seen264 = 0;
-  let seen265 = 0;
+  let sps264 = false;
+  let pps264 = false;
+  let vps265 = false;
+  let sps265 = false;
   let at = start;
   for (let n = 0; n < 24 && at >= 0; n += 1) {
     const payload = at + (bytes[at + 2] === 1 ? 3 : 4);
     const first = bytes[payload];
     if (first === undefined) break;
     if ((first & 0x80) === 0) {
-      const t264 = first & 0x1f;
-      const t265 = (first >> 1) & 0x3f;
-      if (t264 === 7 || t264 === 8 || t264 === 5 || t264 === 1) seen264 += 1;
-      if (t265 === 32 || t265 === 33 || t265 === 34 || t265 === 19 || t265 === 1) seen265 += 1;
+      const next = bytes[payload + 1];
+      const type264 = first & 0x1f;
+      const type265 = (first >> 1) & 0x3f;
+      if (type264 === 7 && next !== undefined && H264_PROFILES.has(next)) sps264 = true;
+      if (type264 === 8) pps264 = true;
+      // The second header byte of H.265 is layer id and temporal id plus one, and that is never zero.
+      if (next !== undefined && (next & 0x07) !== 0) {
+        if (type265 === 32) vps265 = true;
+        if (type265 === 33) sps265 = true;
+      }
     }
     at = findStartCode(bytes, payload + 1);
   }
-  if (seen264 === 0 && seen265 === 0) return null;
-  // An H.264 SPS or PPS is unambiguous; H.265 wins only when nothing read as H.264.
-  return seen264 >= seen265 ? "h264-annexb" : "h265-annexb";
+  const h264 = sps264 && pps264;
+  const h265 = vps265 && sps265;
+  if (h264 === h265) return null;
+  return h264 ? "h264-annexb" : "h265-annexb";
 }
 
 export function sniff(buffer: ArrayBuffer): Sniffed {
