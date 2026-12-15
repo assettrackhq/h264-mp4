@@ -52,6 +52,11 @@ if (found.convertible) {
 `npm test` builds fixtures with FFmpeg, converts them, and compares every decoded frame against
 FFmpeg's own decode of the raw stream. It needs `ffmpeg` and `ffprobe` on the path.
 
+## In the browser
+
+The same conversion with nothing to install at <https://fleetsight.app/tools/h264-file-player/>,
+built on this package: the clip is read and played in the page and never leaves the device.
+
 ## Licence
 
 Apache-2.0, alongside the protocol libraries at [github.com/assettrackhq](https://github.com/assettrackhq):
